@@ -1,0 +1,36 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# PyInstaller build artifacts & compiled executables
+build/
+dist/
+dist_mom/
+*.spec
+*.exe
+build_profile.json
+
+# Release / distribution bundles
+IT_Compliance_Package_*/
+*.zip
+
+# Audit outputs & local manifests
+reports/
+*_audit_report.json
+compliance_dashboard*.html
+all_findings_export*.csv
+studio_compliance*.prom
+golden_manifest.json
+
+# IDE / OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

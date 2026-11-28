@@ -1,0 +1,5 @@
+# Runtime dependency (only external package; Win32/PE/Registry/VSS/Prefetch/ShimCache use stdlib + ctypes)
+psutil>=5.9.0
+
+# Build dependency (compile standalone StudioComplianceAudit.exe)
+pyinstaller>=6.0.0
