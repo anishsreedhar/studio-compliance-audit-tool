@@ -14,6 +14,7 @@ from tkinter import filedialog, messagebox, scrolledtext, ttk
 from . import __version__
 from .config import get_default_output_dir, get_default_per_host_subdir, get_default_priority_only
 from .endpoint_audit import EndpointAuditor
+from .fleet_audit import run_fleet_audit
 from .manifest import generate_golden_manifest
 from .report_aggregator import aggregate_reports
 from .storage_audit import parse_licensed_seats, run_storage_audit
@@ -54,6 +55,15 @@ class StudioAuditGUI:
         self.var_workers = tk.StringVar(value="8")
         self.var_scan_exr = tk.BooleanVar(value=False)
         self.var_seats = tk.StringVar(value="Nuke=15,Maya=20,Houdini=10")
+
+        # Network Fleet Scan variables
+        self.var_fleet_ad = tk.BooleanVar(value=True)
+        self.var_fleet_autosub = tk.BooleanVar(value=True)
+        self.var_fleet_cidrs = tk.StringVar(value="")
+        self.var_fleet_hosts_file = tk.StringVar(value="")
+        self.var_fleet_include = tk.StringVar(value="")
+        self.var_fleet_mode = tk.StringVar(value="auto")
+        self.var_fleet_workers = tk.StringVar(value="6")
 
         self._configure_styles()
         self._build_ui()
@@ -137,6 +147,7 @@ class StudioAuditGUI:
         nb.pack(fill=tk.X, padx=14, pady=(0, 8))
 
         self._build_endpoint_tab(nb)
+        self._build_fleet_tab(nb)
         self._build_storage_tab(nb)
         self._build_manifest_tab(nb)
         self._build_dashboard_tab(nb)
@@ -218,9 +229,77 @@ class StudioAuditGUI:
             wraplength=520,
         ).pack(side=tk.LEFT, padx=14)
 
+    def _build_fleet_tab(self, nb: ttk.Notebook) -> None:
+        tab = ttk.Frame(nb, style="Card.TFrame", padding=14)
+        nb.add(tab, text="2. Network Fleet Scan")
+
+        row1 = ttk.Frame(tab, style="Card.TFrame")
+        row1.pack(fill=tk.X, pady=(0, 6))
+        ttk.Checkbutton(row1, text="Active Directory Computers", variable=self.var_fleet_ad).pack(side=tk.LEFT, padx=(0, 12))
+        ttk.Checkbutton(row1, text="Auto-Detect Local Subnet", variable=self.var_fleet_autosub).pack(side=tk.LEFT, padx=(0, 12))
+        ttk.Label(row1, text="Extra CIDR(s):", style="Card.TLabel").pack(side=tk.LEFT)
+        tk.Entry(
+            row1, textvariable=self.var_fleet_cidrs, width=20, bg="#0f172a", fg="#f8fafc",
+            insertbackground="#f8fafc", relief=tk.FLAT, font=("Consolas", 10)
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 0), ipady=3)
+
+        row2 = ttk.Frame(tab, style="Card.TFrame")
+        row2.pack(fill=tk.X, pady=(0, 6))
+        ttk.Label(row2, text="Hosts File (.txt):", style="Card.TLabel").pack(side=tk.LEFT)
+        tk.Entry(
+            row2, textvariable=self.var_fleet_hosts_file, bg="#0f172a", fg="#f8fafc",
+            insertbackground="#f8fafc", relief=tk.FLAT, font=("Consolas", 10)
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 6), ipady=3)
+        ttk.Button(row2, text="Browse...", command=self._browse_hosts_file).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Label(row2, text="Include Filter:", style="Card.TLabel").pack(side=tk.LEFT)
+        tk.Entry(
+            row2, textvariable=self.var_fleet_include, width=14, bg="#0f172a", fg="#f8fafc",
+            insertbackground="#f8fafc", relief=tk.FLAT, font=("Consolas", 10)
+        ).pack(side=tk.LEFT, padx=(6, 0), ipady=3)
+
+        row3 = ttk.Frame(tab, style="Card.TFrame")
+        row3.pack(fill=tk.X, pady=(0, 10))
+        ttk.Label(row3, text="Remote Mode:", style="Card.TLabel").pack(side=tk.LEFT)
+        mode_cb = ttk.Combobox(
+            row3,
+            textvariable=self.var_fleet_mode,
+            values=("auto", "full", "agentless"),
+            state="readonly",
+            width=11,
+        )
+        mode_cb.pack(side=tk.LEFT, padx=(6, 12))
+        ttk.Label(row3, text="Parallel PCs:", style="Card.TLabel").pack(side=tk.LEFT)
+        tk.Entry(
+            row3, textvariable=self.var_fleet_workers, width=4, bg="#0f172a", fg="#f8fafc",
+            relief=tk.FLAT, font=("Consolas", 10)
+        ).pack(side=tk.LEFT, padx=(4, 12), ipady=3)
+        ttk.Checkbutton(
+            row3,
+            text="Priority Vendors Only",
+            variable=self.var_priority_only,
+        ).pack(side=tk.LEFT, padx=(0, 10))
+        ttk.Checkbutton(
+            row3,
+            text="Deep Drive Sweep",
+            variable=self.var_deep_scan,
+        ).pack(side=tk.LEFT)
+
+        row4 = ttk.Frame(tab, style="Card.TFrame")
+        row4.pack(fill=tk.X)
+        self.btn_discover_fl = ttk.Button(row4, text="Discover Hosts Only", command=lambda: self._run_fleet(discover_only=True))
+        self.btn_discover_fl.pack(side=tk.LEFT, padx=(0, 8))
+        self.btn_run_fl = ttk.Button(row4, text="Audit Network Fleet + Master Dashboard", style="Accent.TButton", command=lambda: self._run_fleet(discover_only=False))
+        self.btn_run_fl.pack(side=tk.LEFT)
+        ttk.Label(
+            row4,
+            text="Auto-cascade: WinRM -> Remote Task (SYSTEM) -> Agentless SMB + Remote Registry. Requires Domain/Local Admin on targets.",
+            style="Muted.TLabel",
+            wraplength=390,
+        ).pack(side=tk.LEFT, padx=12)
+
     def _build_storage_tab(self, nb: ttk.Notebook) -> None:
         tab = ttk.Frame(nb, style="Card.TFrame", padding=14)
-        nb.add(tab, text="2. Storage Scene Scanner")
+        nb.add(tab, text="3. Storage Scene Scanner")
 
         row1 = ttk.Frame(tab, style="Card.TFrame")
         row1.pack(fill=tk.X, pady=(0, 8))
@@ -258,7 +337,7 @@ class StudioAuditGUI:
 
     def _build_manifest_tab(self, nb: ttk.Notebook) -> None:
         tab = ttk.Frame(nb, style="Card.TFrame", padding=14)
-        nb.add(tab, text="3. Golden Hash Baseline")
+        nb.add(tab, text="4. Golden Hash Baseline")
 
         ttk.Label(
             tab,
@@ -287,7 +366,7 @@ class StudioAuditGUI:
 
     def _build_dashboard_tab(self, nb: ttk.Notebook) -> None:
         tab = ttk.Frame(nb, style="Card.TFrame", padding=14)
-        nb.add(tab, text="4. Dashboard & Reports")
+        nb.add(tab, text="5. Dashboard & Reports")
 
         ttk.Label(
             tab,
@@ -327,6 +406,11 @@ class StudioAuditGUI:
         if f:
             self.var_manifest.set(f)
 
+    def _browse_hosts_file(self) -> None:
+        f = filedialog.askopenfilename(filetypes=[("Text Files", "*.txt"), ("All Files", "*.*")])
+        if f:
+            self.var_fleet_hosts_file.set(f)
+
     def _add_storage_root(self) -> None:
         d = filedialog.askdirectory()
         if d:
@@ -341,7 +425,7 @@ class StudioAuditGUI:
     def _open_dashboard(self) -> None:
         base = Path(self.var_output_dir.get())
         candidates = [base / "compliance_dashboard.html"]
-        if self.var_per_host_subdir.get():
+        if self.var_per_host_subdir.get() and not (base / "fleet_scan_summary.json").exists():
             host = os.environ.get("COMPUTERNAME", "")
             if host:
                 candidates.insert(0, base / host / "compliance_dashboard.html")
@@ -358,7 +442,7 @@ class StudioAuditGUI:
 
     def _set_busy(self, busy: bool) -> None:
         st = tk.DISABLED if busy else tk.NORMAL
-        for btn in (self.btn_run_ep, self.btn_run_st, self.btn_gen_mf, self.btn_agg):
+        for btn in (self.btn_run_ep, self.btn_discover_fl, self.btn_run_fl, self.btn_run_st, self.btn_gen_mf, self.btn_agg):
             btn.configure(state=st)
         self.btn_stop.configure(state=tk.NORMAL if busy else tk.DISABLED)
 
@@ -418,6 +502,48 @@ class StudioAuditGUI:
             auditor.run()
             # Aggregate into this workstation's own folder (zero SMB file-lock conflicts!)
             aggregate_reports(reports_dir=auditor.output_dir, log_cb=self.log_queue.put)
+
+        self._start_worker(task)
+
+    def _run_fleet(self, discover_only: bool = False) -> None:
+        out_dir = self.var_output_dir.get().strip() or "./reports"
+        use_ad = self.var_fleet_ad.get()
+        use_auto = self.var_fleet_autosub.get()
+        cidrs = [c.strip() for c in self.var_fleet_cidrs.get().replace(";", ",").split(",") if c.strip()]
+        hfile = self.var_fleet_hosts_file.get().strip() or None
+        inc = [p.strip() for p in self.var_fleet_include.get().replace(";", ",").split(",") if p.strip()]
+        mode = self.var_fleet_mode.get().strip() or "auto"
+        prio_only = self.var_priority_only.get()
+        deep = self.var_deep_scan.get()
+        skip_evtx = self.var_skip_evtx.get()
+        try:
+            ref_days = max(1, int(self.var_reformat_days.get().strip()))
+        except ValueError:
+            ref_days = 7
+        try:
+            fl_workers = max(1, min(32, int(self.var_fleet_workers.get().strip())))
+        except ValueError:
+            fl_workers = 6
+
+        def task() -> None:
+            run_fleet_audit(
+                output_dir=out_dir,
+                use_ad=use_ad,
+                use_auto_subnet=use_auto,
+                custom_cidrs=cidrs or None,
+                hosts_file=hfile,
+                include_patterns=inc or None,
+                exec_mode=mode,
+                priority_only=prio_only,
+                deep_drive_scan=deep,
+                skip_event_logs=skip_evtx,
+                reformat_days=ref_days,
+                fleet_workers=fl_workers,
+                discover_only=discover_only,
+                log_cb=self.log_queue.put,
+                progress_cb=lambda p, lbl: self.progress_queue.put((p, lbl)),
+                stop_event=self.stop_event,
+            )
 
         self._start_worker(task)
 

@@ -2,8 +2,8 @@
 # Clean PE VersionInfo metadata (no trigger words such as crack/patcher/keygen/rlm)
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 7, 0, 0),
-    prodvers=(2, 7, 0, 0),
+    filevers=(2, 8, 0, 0),
+    prodvers=(2, 8, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -19,12 +19,12 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'Studio IT Compliance'),
             StringStruct(u'FileDescription', u'Studio Software Compliance Audit Agent'),
-            StringStruct(u'FileVersion', u'2.7.0.0'),
+            StringStruct(u'FileVersion', u'2.8.0.0'),
             StringStruct(u'InternalName', u'StudioComplianceAudit'),
             StringStruct(u'LegalCopyright', u'Internal Studio IT Governance Tool'),
             StringStruct(u'OriginalFilename', u'StudioComplianceAudit.exe'),
             StringStruct(u'ProductName', u'StudioSAM'),
-            StringStruct(u'ProductVersion', u'2.7.0.0')
+            StringStruct(u'ProductVersion', u'2.8.0.0')
           ]
         )
       ]

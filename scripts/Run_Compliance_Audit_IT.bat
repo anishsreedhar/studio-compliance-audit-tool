@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 
 REM ============================================================================
-REM Studio Compliance Audit Agent (StudioSAM v2.7.0) - IT Headless Batch Runner
+REM Studio Compliance Audit Agent (StudioSAM v2.8.0) - IT Headless Batch Runner
 REM - Requires ZERO Python installed on target workstations (uses standalone EXE)
 REM - Strictly READ-ONLY forensic scan (safe under active audit-freeze)
 REM - Priority Vendors Only (Foundry, SideFX Houdini, Adobe, Autodesk + Anti-Forensics) ON by default

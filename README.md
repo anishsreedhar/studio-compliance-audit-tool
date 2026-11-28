@@ -1,12 +1,21 @@
-# Studio Software Compliance & Anti-Piracy Audit Tool (StudioSAM v2.7.0)
+# Studio Software Compliance & Anti-Piracy Audit Tool (StudioSAM v2.8.0)
 
 Standalone, strictly **Read-Only** software compliance and anti-forensic audit toolkit for VFX/animation studios, compiled into a single portable Windows executable (`StudioComplianceAudit.exe`) requiring **zero Python** on target workstations.
 
-Supports both **headless CLI / batch automation** (GPO, PDQ Deploy, SCCM, Task Scheduler, PsExec, Deadline) and an **interactive dark-mode desktop GUI**.
+Supports **central network-wide fleet discovery & remote auditing**, **headless CLI / batch automation** (GPO, PDQ Deploy, SCCM, Task Scheduler, PsExec, Deadline), and an **interactive dark-mode desktop GUI**.
 
 ---
 
-## Key Capabilities (v2.7.0)
+## Key Capabilities (v2.8.0)
+
+### 0. Central Network Fleet Discovery & Auto-Cascade Remote Audit (`fleet`)
+Run from **one IT admin workstation** to discover and audit all Windows systems across your studio network:
+- **Multi-Source Discovery**: Active Directory LDAP computers (built-in ADSI, zero RSAT needed), auto-detected local LAN subnet + custom CIDR sweeps (SMB port `445` / WinRM port `5985`), and custom `hosts.txt` / glob filters (`--include "WS-*"`).
+- **Per-Host Auto-Cascade (`--mode auto`)** *(requires Domain Admin / Local Admin credentials on targets)*:
+  1. **WinRM / PowerShell Remoting** (zero Kerberos double-hop: local stage + execute + pull back + cleanup).
+  2. **SMB `ADMIN$` + One-Shot Remote Scheduled Task (`SYSTEM`)** (works even when WinRM is disabled on artist workstations).
+  3. **Agentless Read-Only Fallback** (`\\<HOST>\C$` SMB + Remote Registry ShimCache/Uninstall/BAM/Env/Firewall + Remote `wevtutil` Event Logs — executes nothing on target PCs).
+- **Auto Master Dashboard**: Automatically aggregates every scanned `<HOSTNAME>\` folder into one studio-wide `compliance_dashboard.html`, `all_findings_export.csv`, and `fleet_scan_summary.json`.
 
 ### 1. Priority Vendor & Crack Forensics
 Focused on studio-critical DCC suites — **Foundry** (Nuke, Mari, Katana, Modo, Hiero), **SideFX** (Houdini, `sesinetd`), **Adobe** (Photoshop, After Effects, Premiere Pro, Illustrator, InDesign, Media Encoder, Audition, Substance 3D), and **Autodesk** (Maya, 3ds Max, Arnold, Mudbox, MotionBuilder) — plus broad piracy signature detection:
@@ -40,7 +49,19 @@ Detects both **currently installed** and **previously installed / uninstalled** 
 
 ## Quick Start (CLI & IT Deployment)
 
-### Run Endpoint Audit + Dashboard (Single Machine or Fleet)
+### Audit All Workstations on the Network from One IT Admin PC
+```powershell
+# Preview discovered online hosts (Active Directory + local subnet) without scanning:
+.\StudioComplianceAudit.exe fleet --discover-only
+
+# Full studio-wide network audit (auto-cascade WinRM -> Remote Task -> Agentless SMB) + Master Dashboard:
+.\StudioComplianceAudit.exe fleet --priority-only --output-dir "\\mom\IT_TEMP\complaince_reports" --open-browser
+
+# Scan specific subnet(s) or filter hostnames:
+.\StudioComplianceAudit.exe fleet --subnet 192.168.10.0/24 --include "WS-*" --mode auto
+```
+
+### Run Endpoint Audit + Dashboard (Single Machine or GPO/PDQ Push)
 ```powershell
 .\StudioComplianceAudit.exe full --priority-only --per-host-subdir --output-dir "\\server\share\reports"
 ```

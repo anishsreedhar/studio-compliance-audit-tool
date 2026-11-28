@@ -10,6 +10,7 @@ from pathlib import Path
 from . import __version__
 from .config import get_default_output_dir, get_default_per_host_subdir, get_default_priority_only
 from .endpoint_audit import EndpointAuditor
+from .fleet_audit import run_fleet_audit
 from .manifest import generate_golden_manifest
 from .report_aggregator import aggregate_reports
 from .storage_audit import parse_licensed_seats, run_storage_audit
@@ -106,6 +107,38 @@ def build_parser() -> argparse.ArgumentParser:
     p_full.add_argument("--seats", default="", help="Licensed seats map, e.g. 'Nuke=15,Maya=20'")
     p_full.add_argument("--open-browser", action="store_true", help="Open HTML dashboard after completion")
     p_full.add_argument("--fail-on-findings", action="store_true", help="Exit with code 2 if CRITICAL/HIGH findings exist")
+
+    # 7. fleet (central IT network discovery + remote auto-cascade audit + master dashboard)
+    p_fl = sub.add_parser("fleet", help="Discover and audit all Windows workstations across the studio network")
+    p_fl.add_argument("--output-dir", default=default_out, help=f"Shared reports root directory (default: {default_out})")
+    p_fl.add_argument("--ad", action=argparse.BooleanOptionalAction, default=True, help="Query Active Directory for Windows computers (default: ON)")
+    p_fl.add_argument("--auto-subnet", action=argparse.BooleanOptionalAction, default=True, help="Auto-detect and sweep local LAN subnet(s) on SMB/WinRM ports (default: ON)")
+    p_fl.add_argument("--subnet", action="append", default=[], help="Additional CIDR subnet(s) to scan, e.g. 192.168.10.0/24 (repeatable)")
+    p_fl.add_argument("--hosts-file", default=None, help="Optional hosts.txt file with one hostname/IP per line")
+    p_fl.add_argument("--hosts", nargs="*", default=[], help="Explicit target hostnames or IPs")
+    p_fl.add_argument("--include", action="append", default=[], help="Hostname glob filter to include, e.g. 'WS-*' (repeatable)")
+    p_fl.add_argument("--exclude-host", action="append", default=[], help="Hostname glob filter to exclude, e.g. 'DC-*' (repeatable)")
+    p_fl.add_argument(
+        "--mode",
+        choices=("auto", "full", "agentless"),
+        default="auto",
+        help="Remote audit mode: auto (WinRM -> Remote Task -> Agentless SMB), full, or agentless (default: auto)",
+    )
+    p_fl.add_argument("--agent-exe", default=None, help="Path to StudioComplianceAudit.exe for remote staging (auto-detected by default)")
+    p_fl.add_argument(
+        "--priority-only",
+        action=argparse.BooleanOptionalAction,
+        default=default_priority,
+        help=f"Report only Foundry, SideFX Houdini, Adobe, Autodesk & anti-forensic flags (default: {priority_state})",
+    )
+    p_fl.add_argument("--no-deep-scan", action="store_true", help="Skip recursive drive sweep on remote full scans")
+    p_fl.add_argument("--skip-event-logs", action="store_true", help="Skip Windows Event Log queries")
+    p_fl.add_argument("--reformat-days", type=int, default=7, help="Flag OS installs newer than N days")
+    p_fl.add_argument("--fleet-workers", type=int, default=6, help="Number of workstations to audit concurrently (default: 6)")
+    p_fl.add_argument("--host-timeout", type=int, default=240, help="Per-host timeout in seconds (default: 240)")
+    p_fl.add_argument("--discover-only", action="store_true", help="Only discover and list reachable network hosts without scanning")
+    p_fl.add_argument("--open-browser", action="store_true", help="Open Master Fleet HTML dashboard after completion")
+    p_fl.add_argument("--fail-on-findings", action="store_true", help="Exit with code 2 if any host has CRITICAL/HIGH findings")
 
     return parser
 
@@ -208,6 +241,36 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.fail_on_findings and (
             ep_report["overall_status"] in ("CRITICAL_VIOLATION", "HIGH_RISK") or st_violations > 0
+        ):
+            return 2
+        return 0
+
+    if args.command == "fleet":
+        summary, _ = run_fleet_audit(
+            output_dir=args.output_dir,
+            use_ad=args.ad,
+            use_auto_subnet=args.auto_subnet,
+            custom_cidrs=args.subnet or None,
+            hosts_file=args.hosts_file,
+            explicit_hosts=args.hosts or None,
+            include_patterns=args.include or None,
+            exclude_patterns=args.exclude_host or None,
+            exec_mode=args.mode,
+            agent_exe=args.agent_exe,
+            priority_only=args.priority_only,
+            deep_drive_scan=not args.no_deep_scan,
+            skip_event_logs=args.skip_event_logs,
+            reformat_days=args.reformat_days,
+            fleet_workers=args.fleet_workers,
+            host_timeout_sec=args.host_timeout,
+            discover_only=args.discover_only,
+        )
+        if not args.discover_only and args.open_browser:
+            m_html = Path(summary.get("master_dashboard", ""))
+            if m_html.exists():
+                webbrowser.open(m_html.resolve().as_uri())
+        if args.fail_on_findings and (
+            summary.get("critical_hosts", 0) > 0 or summary.get("high_risk_hosts", 0) > 0
         ):
             return 2
         return 0

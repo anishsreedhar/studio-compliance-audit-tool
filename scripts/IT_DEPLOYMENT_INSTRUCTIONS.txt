@@ -1,5 +1,5 @@
 ================================================================================
-STUDIO COMPLIANCE AUDIT AGENT (StudioSAM v2.7.0) - IT DEPLOYMENT GUIDE
+STUDIO COMPLIANCE AUDIT AGENT (StudioSAM v2.8.0) - IT DEPLOYMENT GUIDE
 ================================================================================
 
 OVERVIEW
@@ -7,137 +7,96 @@ OVERVIEW
 This package contains a standalone, strictly READ-ONLY software compliance and
 anti-forensic audit tool for Windows workstations.
 
-  - ZERO Python or runtime dependencies required on target workstations.
-  - 100% READ-ONLY: Never deletes, edits, or modifies workstation files,
-    registry keys, event logs, Prefetch, or shadow copies (safe under active
-    audit-freeze governance).
-  - Multi-PC Safe: Can be executed simultaneously across all studio machines
-    without "file already in use" conflicts.
+  - ZERO Python or runtime dependencies required on any workstation.
+  - 100% READ-ONLY forensic inspection (safe under active audit-freeze).
+  - TWO IT OPERATING MODES:
+      Mode 1 (Central Pull): Run from ONE Domain Admin PC to discover and audit
+                             all Windows systems across the studio network.
+      Mode 2 (Push / GPO)  : Push Run_Compliance_Audit_IT.bat to workstations
+                             via GPO, PDQ Deploy, SCCM, or Task Scheduler.
+  - Multi-PC Safe: Each workstation writes to its own <HOSTNAME>\ folder.
 
 PACKAGE CONTENTS (Keep all files in the same folder)
 ----------------------------------------------------
-  1. StudioComplianceAudit.exe          - Standalone audit executable (v2.7.0)
-  2. Run_Compliance_Audit_IT.bat        - Headless CLI runner for workstations
-  3. Rebuild_Master_Fleet_Dashboard.bat - Combines all PCs into 1 master report
-  4. IT_DEPLOYMENT_INSTRUCTIONS.txt     - This guide
+  1. StudioComplianceAudit.exe          - Standalone audit executable (v2.8.0)
+  2. Run_Network_Fleet_Audit_IT.bat     - Central network-wide fleet scanner
+  3. Run_Compliance_Audit_IT.bat        - Single-PC / GPO headless runner
+  4. Rebuild_Master_Fleet_Dashboard.bat - Rebuilds master studio HTML + CSV
+  5. IT_DEPLOYMENT_INSTRUCTIONS.txt     - This guide
 
 PRE-CONFIGURED DEFAULTS (BAKED INTO THIS IT BUILD)
 --------------------------------------------------
   - Report Output Share : \\mom\IT_TEMP\complaince_reports
-  - Per-Host Isolation  : ON (each PC writes to \\mom\IT_TEMP\complaince_reports\<HOSTNAME>\)
+  - Per-Host Isolation  : ON (\\mom\IT_TEMP\complaince_reports\<HOSTNAME>\)
   - Priority Vendors    : ON by default:
       * Foundry  (Nuke, Mari, Katana, Modo, Hiero)
       * SideFX   (Houdini, sesinetd)
       * Adobe    (Photoshop, After Effects, Premiere, Illustrator, Substance, etc.)
       * Autodesk (Maya, 3ds Max, Arnold, Mudbox, MotionBuilder)
-      * Anti-Forensic & Tampering checks (log clears, recent OS reformat,
-        disabled logging/Amcache/Prefetch, uninstalled historical versions)
+      * Anti-Forensic & Tampering checks + Historical/Uninstalled versions
 
 ================================================================================
-STEP 1: PREPARE NETWORK SHARE
+MODE 1 (NEW IN v2.8.0): CENTRAL NETWORK-WIDE FLEET SCAN FROM ONE IT PC
 ================================================================================
-1. Copy the entire folder (EXE + both .bat files) to a shared read-only IT
-   tools location (for example: \\mom\IT_TEMP\Compliance_Tool\).
-2. Verify that workstations (or the deployment service account running the
-   audit) have WRITE permission to:
-       \\mom\IT_TEMP\complaince_reports
+Run from ONE Domain Admin workstation (elevated CMD / Run as Administrator):
 
-   NOTE FOR SYSTEM / GPO DEPLOYMENTS:
-   If deploying as Local SYSTEM (e.g., GPO Startup Script or SCCM), grant
-   "Domain Computers" Modify/Write permissions on \\mom\IT_TEMP\complaince_reports,
-   OR run the task using an IT service/admin account that has access to \\mom.
+  1. Preview all discovered systems on the network first (dry run):
+       Run_Network_Fleet_Audit_IT.bat --discover-only
 
-================================================================================
-STEP 2: RUN AUDIT ON WORKSTATIONS (NO PYTHON NEEDED)
-================================================================================
-IMPORTANT: Run as ADMINISTRATOR on target workstations.
-(Standard user runs will still complete, but Administrator elevation is required
-to inspect Amcache, Volume Shadow Copies/VSS, Prefetch, Event Logs, and USN
-Journal for historical/uninstalled software traces.)
+  2. Scan ALL discovered online Windows machines & build Master Dashboard:
+       Run_Network_Fleet_Audit_IT.bat
 
-Option A - Remote / Fleet Deployment (Recommended: PDQ, SCCM, PsExec, Task Scheduler)
-  Run the batch script directly from the IT share (non-blocking, no GUI popup):
+  How it works automatically for every discovered workstation:
+    - Discovery: Queries Active Directory (all enabled Windows computers) AND
+      sweeps the local LAN subnet (ports 445 SMB / 5985 WinRM).
+    - Execution Auto-Cascade (uses standard Windows admin protocols only):
+        Stage 1: WinRM / PowerShell Remoting (full 13-layer + VSS scan,
+                 zero Kerberos double-hop).
+        Stage 2: SMB ADMIN$ + temporary SYSTEM Scheduled Task (works even
+                 when WinRM is disabled on artist workstations).
+        Stage 3: Agentless Read-Only SMB (\\<HOST>\C$) + Remote Registry
+                 (ShimCache, Uninstall, BAM, Firewall, Env) + Remote Event Logs
+                 (drops and executes NOTHING on target PCs).
+    - Unreachable or non-admin hosts are cleanly logged as OFFLINE or
+      ACCESS_DENIED in fleet_scan_summary.json.
+    - When all hosts finish, it automatically builds ONE combined studio-wide:
+        \\mom\IT_TEMP\complaince_reports\compliance_dashboard.html
+        \\mom\IT_TEMP\complaince_reports\all_findings_export.csv
+        \\mom\IT_TEMP\complaince_reports\fleet_scan_summary.json
 
-      \\mom\IT_TEMP\Compliance_Tool\Run_Compliance_Audit_IT.bat
+  Useful Fleet Options:
+    Run_Network_Fleet_Audit_IT.bat --subnet 192.168.10.0/24
+    Run_Network_Fleet_Audit_IT.bat --hosts-file hosts.txt
+    Run_Network_Fleet_Audit_IT.bat --include "WS-*" --exclude-host "DC-*"
+    Run_Network_Fleet_Audit_IT.bat --mode agentless      (zero execution on targets)
+    Run_Network_Fleet_Audit_IT.bat --mode full           (WinRM/Task only)
+    Run_Network_Fleet_Audit_IT.bat --no-priority-only    (all vendors)
+    Run_Network_Fleet_Audit_IT.bat --fleet-workers 10    (parallel PCs)
 
-  Or invoke the EXE directly without the batch file:
-
-      \\mom\IT_TEMP\Compliance_Tool\StudioComplianceAudit.exe full
-
-  Each workstation automatically creates and writes only to its own folder:
-      \\mom\IT_TEMP\complaince_reports\<HOSTNAME>\
-        - <HOSTNAME>_audit_report.json   (Full forensic dataset)
-        - compliance_dashboard.html      (Single-PC interactive report)
-        - all_findings_export.csv        (Single-PC CSV export)
-        - studio_compliance.prom         (Prometheus metrics)
-
-  Typical scan runtime: ~25 to 60 seconds per workstation (multi-threaded).
-
-Option B - Manual Run on a Single Machine
-  Right-click "Run_Compliance_Audit_IT.bat" -> "Run as administrator".
-  (Alternatively, double-click "StudioComplianceAudit.exe" to open the desktop
-   GUI if you prefer a visual interface ??? click "Relaunch as Admin" at top right.)
+  You can also double-click StudioComplianceAudit.exe and use Tab 2:
+  "2. Network Fleet Scan" for a visual GUI with a "Discover Hosts Only" button.
 
 ================================================================================
-STEP 3: GENERATE ONE COMBINED MASTER FLEET DASHBOARD
+MODE 2: PUSH / GPO / PDQ / LOCAL WORKSTATION EXECUTION
 ================================================================================
-After workstations finish scanning, IT can combine ALL <HOSTNAME>\ subfolders
-into one studio-wide executive dashboard and master CSV at any time:
+If you prefer pushing the audit to workstations via GPO, PDQ Deploy, SCCM, or
+Task Scheduler (running as Administrator / SYSTEM):
 
-  Run:
-      Rebuild_Master_Fleet_Dashboard.bat
+    \\mom\IT_TEMP\Compliance_Tool\Run_Compliance_Audit_IT.bat
 
-  This recursively scans every <HOSTNAME>\*_audit_report.json under
-  \\mom\IT_TEMP\complaince_reports (keeping each host's latest scan) and writes:
-
-      \\mom\IT_TEMP\complaince_reports\compliance_dashboard.html
-      \\mom\IT_TEMP\complaince_reports\all_findings_export.csv
-      \\mom\IT_TEMP\complaince_reports\studio_compliance.prom
-
-  Open "compliance_dashboard.html" in any browser (works 100% offline) to:
-    - View summary cards for Foundry, SideFX, Adobe, and Autodesk
-    - Inspect the "Priority Software Version History" table (currently installed
-      vs previously installed / uninstalled versions)
-    - Filter findings by Vendor, Severity (CRITICAL / HIGH / MEDIUM), or Search
-
-  NOTE: If a CSV/HTML file is open in Excel while rebuilding, the tool will
-  automatically save a timestamped copy instead of failing with a lock error.
-
-================================================================================
-OPTIONAL COMMAND-LINE FLAGS & EXIT CODES
-================================================================================
-Any flag below can be appended to Run_Compliance_Audit_IT.bat or the EXE:
-
-  --no-priority-only     Scan and report ALL software vendors (not just priority)
-  --no-deep-scan         Fast mode (~5-10 sec); skips full local drive sweep
-  --skip-event-logs      Skip Windows Event Log queries
-  --output-dir "PATH"    Override the default \\mom\IT_TEMP\complaince_reports path
-  --fail-on-findings     Return exit code 2 if CRITICAL or HIGH findings exist
-
-Exit Codes:
-  0 = Audit completed cleanly (or findings exist without --fail-on-findings)
-  2 = CRITICAL or HIGH findings detected (only when --fail-on-findings is used)
-  1 = Execution / argument / missing file error
-
-================================================================================
-OPTIONAL: GOLDEN SHA-256 ALLOWLIST (ZERO FALSE POSITIVES ON CLEAN BINARIES)
-================================================================================
-On one verified clean/licensed studio workstation, IT can optionally build a
-golden SHA-256 baseline manifest and place it next to StudioComplianceAudit.exe:
-
-    StudioComplianceAudit.exe manifest --manifest golden_manifest.json
-
-To append additional versions from another clean workstation:
-    StudioComplianceAudit.exe manifest --manifest golden_manifest.json --append
+Each PC writes safely to \\mom\IT_TEMP\complaince_reports\<HOSTNAME>\.
+After all PCs complete, run Rebuild_Master_Fleet_Dashboard.bat to combine all
+<HOSTNAME>\ subfolders into one studio-wide compliance_dashboard.html + CSV.
 
 ================================================================================
 TROUBLESHOOTING
 ================================================================================
-1. "Access Denied" writing to \\mom\IT_TEMP\complaince_reports:
-   Verify the executing user/computer account has Write permission to the share.
-2. Antivirus / Defender slow startup:
-   Because the EXE is a self-extracting PyInstaller bundle, whitelisting the
-   IT tools folder in endpoint AV speeds up launch time across the fleet.
-3. Incomplete historical traces (Prefetch / Amcache / Event Logs):
-   Confirm the script is running elevated (Administrator privileges).
+1. "ACCESS_DENIED" on remote hosts during Network Fleet Scan:
+   Run CMD / StudioComplianceAudit.exe as a Domain Admin account (or local
+   Administrator credential valid on the target workstations).
+2. "OFFLINE" on live workstations:
+   Ensure Windows Firewall allows File & Printer Sharing (SMB TCP 445) or
+   WinRM (TCP 5985) from the IT management subnet.
+3. "Access Denied" writing to \\mom\IT_TEMP\complaince_reports:
+   Verify the executing account has Write permission on the share.
 ================================================================================
